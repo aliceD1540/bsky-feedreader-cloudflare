@@ -3,8 +3,10 @@ import * as db from './db';
 import { fetchFeedConfig, fetchFeedEntries } from './feed';
 import type { Env, FeedConfig, FeedEntry } from './types';
 
-const FEED_POLL_CRON = '*/5 * * * *';
-const CLEANUP_CRON = '0 15 * * *';
+// 投稿履歴の削除を行う時刻（UTC）。JST では毎日 0:00。
+// Cron Trigger の数を節約するため、専用の cron は設けずフィード巡回の cron に相乗りする。
+const CLEANUP_HOUR_UTC = 15;
+const CLEANUP_MINUTE_UTC = 0;
 
 interface ScheduledSummary {
   totalFeeds: number;
@@ -38,7 +40,8 @@ export default {
   },
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    if (controller.cron === CLEANUP_CRON) {
+    // フィード巡回は CPU 時間に余裕がないため、削除時刻の実行では削除処理のみ行う
+    if (isCleanupTime(controller.scheduledTime)) {
       const summary = await runCleanupJob(env);
       console.log('Cleanup run finished.', summary);
       return;
@@ -117,6 +120,11 @@ export async function runFeedPollJob(env: Env, ctx: ExecutionContext): Promise<S
   return summary;
 }
 
+export function isCleanupTime(scheduledTime: number): boolean {
+  const date = new Date(scheduledTime);
+  return date.getUTCHours() === CLEANUP_HOUR_UTC && date.getUTCMinutes() === CLEANUP_MINUTE_UTC;
+}
+
 export async function runCleanupJob(env: Env): Promise<CleanupSummary> {
   const deletedEntries = await db.purgeExpiredPostedEntries(env.DB);
   return { deletedEntries };
@@ -176,5 +184,3 @@ function getMaxEntriesPerFeed(value: string | undefined): number {
   const parsed = Number.parseInt(value ?? '20', 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 20;
 }
-
-export { CLEANUP_CRON, FEED_POLL_CRON };
