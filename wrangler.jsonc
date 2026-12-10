@@ -11,7 +11,7 @@
     "enabled": true,
   },
   "triggers": {
-    "crons": ["*/5 * * * *", "0 15 * * *"],
+    "crons": ["*/5 * * * *"],
   },
   "d1_databases": [
     {
