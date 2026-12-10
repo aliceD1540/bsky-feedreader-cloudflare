@@ -473,6 +473,44 @@ describe('scheduled worker', () => {
 
     expect(rows.results).toEqual([{ entry_url: 'https://example.com/posts/recent' }]);
   });
+
+  it('treats only the 15:00 UTC (00:00 JST) run as the cleanup run', async () => {
+    const { isCleanupTime } = await import('../src/index');
+
+    expect(isCleanupTime(Date.UTC(2026, 0, 1, 15, 0))).toBe(true);
+    expect(isCleanupTime(Date.UTC(2026, 0, 1, 15, 5))).toBe(false);
+    expect(isCleanupTime(Date.UTC(2026, 0, 1, 14, 55))).toBe(false);
+    expect(isCleanupTime(Date.UTC(2026, 0, 1, 0, 0))).toBe(false);
+  });
+
+  it('runs only the cleanup job (no feed polling) at 15:00 UTC', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    await env.DB.prepare('INSERT INTO feeds (feed_url, title) VALUES (?, ?);')
+      .bind('https://example.com/feed.rdf', 'Example Feed')
+      .run();
+    await env.DB.prepare(
+      `INSERT INTO posted_entries (entry_url, feed_url, title, state, claimed_at, posted_at)
+         VALUES (?, ?, ?, 'posted', datetime('now', '-40 days'), datetime('now', '-40 days'));`,
+    )
+      .bind('https://example.com/posts/old', 'https://example.com/feed.rdf', 'Old Entry')
+      .run();
+
+    const worker = (await import('../src/index')).default;
+    const ctx = createExecutionContext();
+    await worker.scheduled(
+      { cron: '*/5 * * * *', scheduledTime: Date.UTC(2026, 0, 1, 15, 0), noRetry() {} },
+      workerEnv,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(postMock).not.toHaveBeenCalled();
+
+    const rows = await env.DB.prepare('SELECT entry_url FROM posted_entries;').all();
+    expect(rows.results).toEqual([]);
+  });
 });
 
 function jsonResponse(body: unknown): Response {
