@@ -1,0 +1,13 @@
+# main/release ブランチへのコミットを防止
+CURRENT_BRANCH=$(git symbolic-ref --short HEAD)
+
+if [ "$CURRENT_BRANCH" = "main" ] || [ "$CURRENT_BRANCH" = "release" ]; then
+  echo "❌ Error: Committing directly to '$CURRENT_BRANCH' is not allowed."
+  echo "💡 Tip: Create a feature branch and submit a pull request instead."
+  echo ""
+  echo "Example:"
+  echo "  git checkout -b feature/your-feature-name"
+  echo "  git commit ..."
+  echo "  git push origin feature/your-feature-name"
+  exit 1
+fi

@@ -1,0 +1,12 @@
+# main/release ブランチへのプッシュを防止
+CURRENT_BRANCH=$(git symbolic-ref --short HEAD)
+
+if [ "$CURRENT_BRANCH" = "main" ] || [ "$CURRENT_BRANCH" = "release" ]; then
+  echo "❌ Error: Pushing directly to '$CURRENT_BRANCH' is not allowed."
+  echo "💡 Tip: Push your feature branch instead and create a pull request."
+  echo ""
+  echo "Example:"
+  echo "  git push origin feature/your-feature-name"
+  echo "  Then create a pull request on GitHub"
+  exit 1
+fi
